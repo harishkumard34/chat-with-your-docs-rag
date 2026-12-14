@@ -1,39 +1,41 @@
-# DocPulse — Chat With Your Docs (AI FDE Assignment)
+# DocPulse — Chat With Your Docs
 
-DocPulse is a full-stack, citation-backed conversational AI assistant for querying uploaded documents (`PDF`, `DOCX`, `TXT`, `MD`) using Retrieval-Augmented Generation (RAG).
+DocPulse is a full-stack RAG assistant where you can upload documents (`.pdf`, `.docx`, `.txt`, `.md`), filter which files to search, and get streamed answers with clickable source citations.
+
+**Stack:** FastAPI · React + TypeScript + Tailwind CSS · PostgreSQL (`pgvector`) · Google Gemini API (`google-genai`)
 
 ---
 
-## 1. Quick Setup Instructions
+## 1. Quick Setup
 
-### Prerequisites
-- Python 3.11+ (`py` / `python`)
-- Node.js 20+ & npm
-- PostgreSQL 16+ (with `pgvector` extension recommended; falls back gracefully to PostgreSQL JSON vector storage if `pgvector` is not installed locally)
-- Google Gemini API Key
-
-### Option A: Docker Compose (Recommended)
+### Docker Compose
 1. Copy `.env.example` to `.env` and add your `GEMINI_API_KEY`.
-2. Start PostgreSQL (`pgvector/pgvector:pg16`), FastAPI backend, and React/Nginx frontend:
+2. Run:
    ```bash
    docker compose up --build
    ```
 3. Open `http://localhost:3000`.
 
-### Option B: Local Development
-1. Copy `.env.example` to `.env` and update `GEMINI_API_KEY` and `DATABASE_URL` with your PostgreSQL credentials (make sure database `doc_chat_rag` exists).
-2. Start the FastAPI backend:
-   ```bash
+### Local Development
+1. Copy `.env.example` to `.env`, set `GEMINI_API_KEY` and `DATABASE_URL` (PostgreSQL DB: `doc_chat_rag`).
+2. **Backend:**
+   ```powershell
    cd backend
-   .venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
    ```
-3. Start the React frontend:
-   ```bash
+3. **Frontend:**
+   ```powershell
    cd frontend
    npm install
    npm run dev
    ```
 4. Open `http://localhost:5173`.
+
+**Tests & Build:**
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -v
+cd ..\frontend; npm run build
+```
 
 ---
 
@@ -41,73 +43,71 @@ DocPulse is a full-stack, citation-backed conversational AI assistant for queryi
 
 ```mermaid
 flowchart LR
-    U["React UI (Vite + Tailwind)"] -->|"Multipart Upload"| API["FastAPI Backend"]
-    U -->|"SSE Stream /api/chat/stream"| API
-    API -->|"Extract Text (PyPDF / DOCX)"| CH["Recursive Chunker (800c / 150 overlap)"]
-    CH -->|"gemini-embedding-001 (1536d)"| GEM["Gemini API"]
-    CH -->|"Store Chunks + Vectors"| DB["PostgreSQL + pgvector"]
-    API -->|"Cosine Similarity + Threshold >= 0.35"| DB
-    API -->|"Grounded Prompt + Top-K + History"| GEM
+    U["React UI"] -->|"Upload / SSE Chat"| API["FastAPI Backend"]
+    API -->|"Page Parse + 800c/150 Chunking"| GEM["Gemini API"]
+    API -->|"1536d Vectors + Metadata"| DB["PostgreSQL + pgvector"]
+    API -->|"Cosine Search (>= 0.35) + Top-5"| DB
+    API -->|"Grounded Prompt + History"| GEM
 ```
 
 ---
 
-## 3. RAG / LLM Approach & Decisions
-
-- **LLM & Embedding Selection:**
-  - **Chat Model:** `gemini-3.5-flash-lite` via the official `google-genai` SDK — low latency for SSE streaming and strong instruction-following for inline `[1]` citation grounding.
-  - **Embedding Model:** `gemini-embedding-001` configured with `output_dimensionality=1536` (`RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for queries) so vectors fit comfortably under `pgvector` HNSW's 2000-dimension limit while keeping high semantic fidelity.
-- **Vector Database (`PostgreSQL + pgvector`):**
-  - Chosen over a separate vector DB (e.g., Qdrant/Pinecone) to keep relational metadata (`documents`, `chat_sessions`, `chat_messages`) and vector embeddings (`document_chunks`) in a single ACID-compliant database.
-  - Uses an `AdaptiveEmbeddingType` SQLAlchemy decorator that creates native `VECTOR(1536)` + HNSW cosine index when `pgvector` is installed, and falls back to PostgreSQL `JSON` + exact cosine scoring if `pgvector` is absent on a local dev machine.
-- **Orchestration Framework:**
-  - Built directly on the `google-genai` SDK instead of LangChain/LlamaIndex to avoid abstraction bloat and maintain full control over prompt formatting, SSE streaming events (`sources` -> `token` -> `done`), and latency tracing.
-- **Chunking & Retrieval:**
-  - Page-aware extraction preserves `page_number` per chunk.
-  - Recursive boundary-aware splitting (`800` chars, `150` overlap) avoids mid-sentence cuts.
-  - Supports document-scoped filtering (`document_ids`) and Top-K retrieval (`k=5`).
-- **Guardrails & Quality Controls:**
-  - **File Validation:** Extension allowlist, 20 MB cap, SHA-256 duplicate prevention, and scanned/empty PDF detection.
-  - **Similarity Refusal Gate:** If no chunk meets `SIMILARITY_THRESHOLD` (`0.35`), the system refuses without calling the LLM, eliminating unsupported hallucinations and saving tokens.
-  - **Prompt Injection Defense:** System prompt explicitly treats document chunks as untrusted data and instructs the model to ignore embedded directives.
-- **Observability:**
-  - Structured JSON logs with per-request `X-Request-ID`, `retrieval_ms`, `llm_ms`, `total_ms`, and `top_score`. Metrics are also surfaced in the UI Source Inspector drawer.
+## 3. RAG / LLM Decisions
+- **Models:** Considered `gemini-2.5-flash` and `gemini-3.5-flash-lite`; chose `gemini-3.5-flash-lite` for streaming chat (`2.5-flash` gave a 404 for new keys) and `gemini-embedding-001` (`1536` dims) for embeddings.
+- **Storage & SDK:** Chose `PostgreSQL + pgvector` over a separate vector DB so files, chat history, and vectors stay in one place, and used the `google-genai` SDK directly instead of a wrapper framework for full control over prompts and streaming.
+- **Chunking & Prompting:** Split text into `800`-char chunks (`150` overlap) at natural breaks with page numbers. Each query sends the last `6` chat turns and top `5` chunks; the system prompt restricts answers to context with `[1]` citations and ignores instructions inside uploaded text.
+- **Safety & Logs:** Enforces a `20 MB` cap, duplicate blocking, and scanned-PDF checks; refuses off-topic queries (`score < 0.35`) without calling the LLM; logs request timings.
 
 ---
 
-## 4. Productionizing & Scaling on a Hyperscaler (AWS / GCP / Cloudflare)
-
-To scale DocPulse for real production traffic:
-1. **Object Storage & Async Ingestion:** Store raw uploaded files in S3 / GCS rather than processing synchronously inside the HTTP request. Push upload jobs onto SQS / Cloud Tasks / Pub/Sub consumed by background workers so large PDFs never block API threads.
-2. **Managed Database & Caching:** Run managed PostgreSQL with `pgvector` (AWS RDS / Cloud SQL / Neon) with read replicas, plus Redis for rate-limiting and semantic query caching.
-3. **Hybrid Retrieval & Reranking:** Combine `pgvector` dense similarity with PostgreSQL full-text search (`tsvector` BM25-style ranking via Reciprocal Rank Fusion) and add a cross-encoder reranker for precision on exact acronyms/IDs.
-4. **Security & Multi-Tenancy:** Add JWT/OAuth authentication, row-level tenant isolation on `documents` and `document_chunks`, and KMS-managed secrets.
-5. **Evaluation & Tracing:** Add automated RAG evaluation (faithfulness, context precision) in CI using a golden Q&A dataset, and export OpenTelemetry traces to Cloud Trace / Langfuse.
+## 4. Key Technical Decisions
+1. **Docker + Local Postgres Support:** Added a fallback so the app uses native `pgvector` in Docker and JSON vector storage on local Windows Postgres 18 without changing setup.
+2. **503 Mid-Stream Recovery:** Added 3-attempt retries with an SSE `reset` event and failed-turn DB cleanup after hitting transient Gemini `503` drops during live testing.
+3. **Verifiable UI (`DESIGN.md`):** Followed the PayPal `DESIGN.md` style and added clickable `[1]` badges opening a Source Inspector drawer for every answer.
 
 ---
 
-## 5. Engineering Standards Followed & Trade-offs
-
-- **Followed:** Clean layered architecture (`api/` -> `services/` -> `db/`), strict Pydantic validation & typed settings, unit + mocked integration tests (`pytest`), TypeScript strict mode, containerization (`Dockerfile` + `docker-compose.yml`), structured JSON observability.
-- **Intentionally Skipped (Scope Trade-offs):**
-  - *User Authentication / Multi-Tenancy:* Kept single-workspace to focus on RAG quality within assignment time.
-  - *OCR for Scanned PDFs:* Handled gracefully with explicit error detection rather than pulling in heavy Tesseract/vision pipelines.
-  - *Database Migrations (Alembic):* Used SQLAlchemy `create_all` + idempotent index creation for fast setup; production should use Alembic migrations.
+## 5. Productionizing on a Hyperscaler (AWS / GCP / Cloudflare)
+To scale this for production, I would move uploaded files to **S3 / GCS / R2** and run parsing and embedding in background workers (**SQS / Cloud Tasks**) so large PDFs don't block API requests. I would use managed PostgreSQL with `pgvector` (**RDS / Cloud SQL**), add **Redis** for rate-limiting and caching, pair keyword search (`tsvector`) with vector search, and add user login plus tracing.
 
 ---
 
-## 6. How I Used AI Tools in Development
-
-- **Workflow & Review:** Used AI coding assistants to accelerate FastAPI endpoint scaffolding, React/Tailwind UI implementation (grounded in `DESIGN.md`), and unit test drafting while keeping architecture, database schema, and RAG guardrails human-directed.
-- **Repeatability & Maintainability:** Enforced a strict `DESIGN.md` visual contract, typed Pydantic settings, modular service boundaries (`parser`, `chunker`, `retriever`, `rag`), and automated `pytest` + TypeScript checks after every change.
-- **Do's & Don'ts:**
-  - **Do:** Define schemas, API contracts, and failure/refusal rules upfront; review generated SQL/prompts line by line; verify every change with tests and live runs.
-  - **Don't:** Blindly accept heavy framework abstractions, generic UI layouts, or unverified claims; never commit secrets (`.env`).
+## 6. Engineering Standards Followed & Skipped
+- **Followed:** Clean folder separation (`api/`, `services/`, `db/`), typed config, `9` passing `pytest` tests, TypeScript checks (`tsc -b`), structured logs, and Docker + Nginx setup (`proxy_buffering off` for streaming).
+- **Skipped:** User login, OCR for scanned PDFs, database migrations (`alembic`), and running Docker locally (Docker Desktop wasn't installed on my Windows machine, so I tested live with local PostgreSQL 18, `.venv`, and Vite).
 
 ---
 
-## 7. What I Would Do Differently With More Time
+## 7. How I Used AI Tools
+I used AI coding tools to speed up writing FastAPI routes, React components, and test cases, while I decided the overall flow, database tables, similarity threshold, and error handling.
 
-- Add an asynchronous background ingestion queue (e.g., Celery / Cloud Tasks) with live SSE upload progress.
-- Add hybrid retrieval (PostgreSQL `tsvector` keyword search + `pgvector` semantic search via Reciprocal Rank Fusion) and cross-encoder reranking.
-- Add an automated RAG evaluation suite (faithfulness and citation accuracy across golden Q&A pairs).
+To keep the code reliable, I locked the UI style upfront with `DESIGN.md`, kept backend logic in small separate files, and tested everything live—which helped me catch and fix the `gemini-2.5-flash` 404, local Postgres fallback, and mid-stream `503` retry edge cases.
+
+- **Do's:** Test real user flows and failure cases live; review prompts, database queries, and retry logic carefully.
+- **Don'ts:** Don't commit `.env` secrets, don't add heavy tools you can't debug, and don't ship without running tests.
+
+---
+
+## 8. With More Time
+- Add a background upload queue with live progress updates for large PDFs.
+- Combine keyword search with vector search and add OCR for scanned PDFs.
+- Add a small evaluation script to check answer accuracy across sample documents.
+
+---
+
+## 9. Screenshots
+
+### Empty State & Upload Workspace
+![Hero Empty State](screenshots/01-hero-empty-state.png)
+
+### Grounded Q&A with Inline Citations
+![Summary with Citations](screenshots/02-q1-summary-citations.png)
+
+### Source Inspector Drawer
+![Source Inspector Drawer](screenshots/03-q2-source-inspector.png)
+
+### Technical Experience Verification
+![Experience Verification](screenshots/04-q3-experience-verification.png)
+
+### Low-Similarity Guardrail Refusal
+![Guardrail Refusal](screenshots/05-q4-guardrail-refusal.png)

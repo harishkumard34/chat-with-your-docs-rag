@@ -1,3 +1,4 @@
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -5,6 +6,11 @@ from google import genai
 from google.genai import types
 
 from app.config import get_settings
+
+
+def is_transient_gemini_error(exc: Exception) -> bool:
+    msg = str(exc).upper()
+    return any(code in msg for code in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
 
 
 class GeminiClient:
@@ -35,12 +41,21 @@ class GeminiClient:
         )
         for i in range(0, len(texts), batch_size):
             batch = texts[i : i + batch_size]
-            response = self._client.models.embed_content(
-                model=self._embed_model,
-                contents=batch,
-                config=config,
-            )
-            if not response.embeddings:
+            response = None
+            for attempt in range(3):
+                try:
+                    response = self._client.models.embed_content(
+                        model=self._embed_model,
+                        contents=batch,
+                        config=config,
+                    )
+                    break
+                except Exception as exc:
+                    if attempt < 2 and is_transient_gemini_error(exc):
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise
+            if not response or not response.embeddings:
                 raise RuntimeError("Gemini embed_content returned empty embeddings.")
             for emb in response.embeddings:
                 vectors.append(list(emb.values or []))

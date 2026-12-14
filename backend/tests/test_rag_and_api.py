@@ -87,3 +87,54 @@ def test_upload_list_chat_and_refusal_guardrail(monkeypatch):
     del_res = client.delete(f"/api/documents/{doc_data['id']}")
     assert del_res.status_code == 204
     assert client.get("/api/documents").json() == []
+
+
+def test_transient_503_retries_cleanly(monkeypatch):
+    class FlakyGeminiClient(FakeGeminiClient):
+        def __init__(self):
+            self.calls = 0
+
+        def stream_chat(self, system_instruction, contents, temperature=0.2):
+            self.calls += 1
+            if self.calls == 1:
+                yield "Partial "
+                raise RuntimeError("503 UNAVAILABLE")
+            yield "Recovered answer [1]."
+
+    client = _create_test_client(monkeypatch)
+    flaky = FlakyGeminiClient()
+    monkeypatch.setattr("app.api.documents.get_gemini_client", lambda: flaky)
+    monkeypatch.setattr("app.api.chat.get_gemini_client", lambda: flaky)
+    monkeypatch.setattr("app.api.chat.time.sleep", lambda _: None)
+
+    client.post(
+        "/api/documents/upload",
+        files={"file": ("doc.txt", b"PostgreSQL with pgvector stores embeddings.", "text/plain")},
+    )
+    res = client.post("/api/chat/stream", json={"query": "Where are pgvector embeddings stored?"})
+    assert res.status_code == 200
+    assert "event: reset" in res.text
+    assert "Recovered answer [1]." in res.text
+    assert flaky.calls == 2
+
+
+def test_failed_stream_cleans_up_dangling_session(monkeypatch):
+    class AlwaysDownGeminiClient(FakeGeminiClient):
+        def stream_chat(self, system_instruction, contents, temperature=0.2):
+            raise RuntimeError("503 UNAVAILABLE")
+            yield ""
+
+    client = _create_test_client(monkeypatch)
+    down = AlwaysDownGeminiClient()
+    monkeypatch.setattr("app.api.documents.get_gemini_client", lambda: down)
+    monkeypatch.setattr("app.api.chat.get_gemini_client", lambda: down)
+    monkeypatch.setattr("app.api.chat.time.sleep", lambda _: None)
+
+    client.post(
+        "/api/documents/upload",
+        files={"file": ("doc.txt", b"PostgreSQL with pgvector stores embeddings.", "text/plain")},
+    )
+    res = client.post("/api/chat/stream", json={"query": "Where are pgvector embeddings stored?"})
+    assert res.status_code == 200
+    assert "event: error" in res.text
+    assert client.get("/api/sessions").json() == []

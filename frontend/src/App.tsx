@@ -204,6 +204,11 @@ export default function App() {
               )
             );
           },
+          onReset: () => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === tempAssistantId ? { ...m, content: "" } : m))
+            );
+          },
           onDone: ({ session_id, message_id, metrics }) => {
             setActiveSessionId(session_id);
             setMessages((prev) =>

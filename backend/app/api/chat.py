@@ -1,4 +1,5 @@
 import json
+import time
 from collections.abc import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,7 +11,7 @@ from app.config import get_settings
 from app.db.database import get_db
 from app.db.models import ChatMessage, ChatSession, Document
 from app.schemas import ChatMessageOut, ChatRequest, ChatSessionOut
-from app.services.gemini_client import get_gemini_client
+from app.services.gemini_client import get_gemini_client, is_transient_gemini_error
 from app.services.observability import Timer, log_event
 from app.services.rag import SYSTEM_PROMPT, build_rag_contents
 from app.services.retriever import retrieve_relevant_chunks
@@ -20,6 +21,15 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _cleanup_failed_user_turn(
+    db: Session, user_msg: ChatMessage, session: ChatSession, is_new_session: bool
+) -> None:
+    db.delete(user_msg)
+    if is_new_session:
+        db.delete(session)
+    db.commit()
 
 
 @router.get("/sessions", response_model=list[ChatSessionOut])
@@ -61,7 +71,8 @@ def stream_chat(payload: ChatRequest, db: Session = Depends(get_db)):
             detail="Please upload at least one document before asking questions.",
         )
 
-    if payload.session_id:
+    is_new_session = payload.session_id is None
+    if not is_new_session:
         session = db.get(ChatSession, payload.session_id)
         if not session:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found.")
@@ -92,6 +103,7 @@ def stream_chat(payload: ChatRequest, db: Session = Depends(get_db)):
             query_vector = gemini.embed_query(query)
         except Exception as exc:
             log_event("chat_embed_error", session_id=session.id, error=str(exc))
+            _cleanup_failed_user_turn(db, user_msg, session, is_new_session)
             yield _sse("error", {"detail": f"Embedding error: {exc}"})
             return
 
@@ -142,13 +154,29 @@ def stream_chat(payload: ChatRequest, db: Session = Depends(get_db)):
             max_history_turns=settings.max_history_turns,
         )
         full_answer_parts: list[str] = []
-        try:
-            for token in gemini.stream_chat(system_instruction=SYSTEM_PROMPT, contents=contents):
-                full_answer_parts.append(token)
-                yield _sse("token", {"text": token})
-        except Exception as exc:
-            log_event("chat_llm_error", session_id=session.id, error=str(exc))
-            yield _sse("error", {"detail": f"Gemini generation error: {exc}"})
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                for token in gemini.stream_chat(system_instruction=SYSTEM_PROMPT, contents=contents):
+                    full_answer_parts.append(token)
+                    yield _sse("token", {"text": token})
+                last_exc = None
+                break
+            except Exception as exc:
+                last_exc = exc
+                if attempt < 2 and is_transient_gemini_error(exc):
+                    log_event("chat_llm_retry", session_id=session.id, attempt=attempt + 1, error=str(exc))
+                    if full_answer_parts:
+                        full_answer_parts.clear()
+                        yield _sse("reset", {"text": ""})
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+
+        if last_exc is not None:
+            log_event("chat_llm_error", session_id=session.id, error=str(last_exc))
+            _cleanup_failed_user_turn(db, user_msg, session, is_new_session)
+            yield _sse("error", {"detail": f"Gemini generation error: {last_exc}"})
             return
 
         llm_ms = llm_timer.elapsed_ms()

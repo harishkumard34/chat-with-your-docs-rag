@@ -66,6 +66,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
 export interface StreamHandlers {
   onSources: (payload: { session_id: string; sources: Citation[] }) => void;
   onToken: (text: string) => void;
+  onReset?: () => void;
   onDone: (payload: { session_id: string; message_id: string; metrics: ChatMetrics }) => void;
   onError: (message: string) => void;
 }
@@ -125,6 +126,8 @@ export async function streamChatQuery(
         handlers.onSources(parsed);
       } else if (eventName === "token") {
         handlers.onToken(parsed.text ?? "");
+      } else if (eventName === "reset") {
+        handlers.onReset?.();
       } else if (eventName === "done") {
         handlers.onDone(parsed);
       } else if (eventName === "error") {
