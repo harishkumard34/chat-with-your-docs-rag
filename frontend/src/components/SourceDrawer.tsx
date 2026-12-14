@@ -17,7 +17,7 @@ export function SourceDrawer({
   onClose,
 }: SourceDrawerProps) {
   return (
-    <aside className="flex h-full w-full flex-col border-l border-silver bg-canvas md:w-[380px] lg:w-[420px]">
+    <aside className="flex h-full w-full max-w-md flex-col border-l border-silver bg-canvas md:w-[380px] lg:w-[420px]">
       <div className="flex items-center justify-between border-b border-silver px-5 py-3.5">
         <div>
           <h2 className="font-display text-sm font-black tracking-tight text-ink">

@@ -36,7 +36,7 @@ export function MessageBubble({ message, onOpenCitation }: MessageBubbleProps) {
   };
 
   return (
-    <div className="space-y-3 rounded-lg border border-silver bg-canvas p-5">
+    <div className="space-y-3 rounded-lg border border-silver bg-canvas p-4 sm:p-5">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div className="inline-flex items-center gap-2">
@@ -69,7 +69,7 @@ export function MessageBubble({ message, onOpenCitation }: MessageBubbleProps) {
               key={c.chunk_id}
               type="button"
               onClick={() => onOpenCitation(citations, c.index, metrics)}
-              className="inline-flex max-w-[240px] items-center gap-1.5 rounded-xl border-2 border-ink bg-canvas px-3 py-1 text-left text-xs font-bold text-ink transition hover:bg-ink hover:text-on-primary"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-xl border-2 border-ink bg-canvas px-3 py-1 text-left text-xs font-bold text-ink transition hover:bg-ink hover:text-on-primary sm:max-w-[240px]"
             >
               <span className="font-mono text-[11px]">[{c.index}]</span>
               <span className="truncate">{c.filename}</span>
@@ -80,7 +80,7 @@ export function MessageBubble({ message, onOpenCitation }: MessageBubbleProps) {
       )}
 
       {/* Markdown body */}
-      <div className="prose prose-sm max-w-none text-[15px] font-medium leading-relaxed text-ink prose-headings:font-display prose-headings:font-black prose-headings:text-ink prose-p:my-2 prose-code:rounded-xs prose-code:bg-canvas-soft prose-code:px-1.5 prose-code:py-0.5 prose-code:font-mono prose-code:text-[13px] prose-pre:rounded-lg prose-pre:bg-primary prose-pre:text-on-primary">
+      <div className="prose prose-sm max-w-none overflow-x-auto text-[15px] font-medium leading-relaxed text-ink prose-headings:font-display prose-headings:font-black prose-headings:text-ink prose-p:my-2 prose-code:rounded-xs prose-code:bg-canvas-soft prose-code:px-1.5 prose-code:py-0.5 prose-code:font-mono prose-code:text-[13px] prose-pre:rounded-lg prose-pre:bg-primary prose-pre:text-on-primary">
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{

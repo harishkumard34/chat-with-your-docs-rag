@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, ArrowUp, Database, FileSearch } from "lucide-react";
+import { AlertCircle, ArrowRight, ArrowUp, Database, FileSearch, Menu } from "lucide-react";
 import {
   deleteDocument,
   deleteSession,
@@ -35,6 +35,7 @@ export default function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [drawerCitations, setDrawerCitations] = useState<Citation[]>([]);
   const [drawerActiveIndex, setDrawerActiveIndex] = useState<number | null>(null);
   const [drawerMetrics, setDrawerMetrics] = useState<ChatMetrics | null | undefined>(null);
@@ -107,6 +108,7 @@ export default function App() {
   const handleSelectSession = async (sessionId: string) => {
     setErrorBanner(null);
     setActiveSessionId(sessionId);
+    setMobileSidebarOpen(false);
     try {
       const msgs = await fetchSessionMessages(sessionId);
       setMessages(msgs);
@@ -134,6 +136,7 @@ export default function App() {
     setActiveSessionId(null);
     setMessages([]);
     setDrawerOpen(false);
+    setMobileSidebarOpen(false);
     setErrorBanner(null);
   };
 
@@ -242,29 +245,51 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-ink">
-      <Sidebar
-        documents={documents}
-        selectedDocIds={selectedDocIds}
-        onToggleDoc={handleToggleDoc}
-        onSelectAllDocs={handleSelectAllDocs}
-        onUploadFile={handleUploadFile}
-        onDeleteDoc={handleDeleteDoc}
-        sessions={sessions}
-        activeSessionId={activeSessionId}
-        onNewChat={handleNewChat}
-        onSelectSession={(id) => void handleSelectSession(id)}
-        onDeleteSession={(id) => void handleDeleteSession(id)}
-        isUploading={isUploading}
-      />
+    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-canvas text-ink">
+      {mobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+
+      <div
+        className={`fixed inset-y-0 left-0 z-40 h-full transition-transform duration-200 md:static md:translate-x-0 ${
+          mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <Sidebar
+          documents={documents}
+          selectedDocIds={selectedDocIds}
+          onToggleDoc={handleToggleDoc}
+          onSelectAllDocs={handleSelectAllDocs}
+          onUploadFile={handleUploadFile}
+          onDeleteDoc={handleDeleteDoc}
+          sessions={sessions}
+          activeSessionId={activeSessionId}
+          onNewChat={handleNewChat}
+          onSelectSession={(id) => void handleSelectSession(id)}
+          onDeleteSession={(id) => void handleDeleteSession(id)}
+          isUploading={isUploading}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+        />
+      </div>
 
       {/* Main Canvas */}
       <main className="flex min-w-0 flex-1 flex-col bg-canvas">
         {/* PayPal Nav Bar */}
-        <header className="flex items-center justify-between border-b border-silver bg-canvas px-6 py-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-ink">
-            <FileSearch className="h-4 w-4 text-ink" />
-            <span>
+        <header className="flex items-center justify-between gap-2 border-b border-silver bg-canvas px-3.5 py-2.5 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 text-xs font-bold text-ink">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-silver bg-canvas text-ink md:hidden"
+              aria-label="Open documents and chats menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <FileSearch className="hidden h-4 w-4 shrink-0 text-ink sm:block" />
+            <span className="truncate">
               {documents.length === 0
                 ? "No documents loaded"
                 : selectedDocIds.length === 0 || selectedDocIds.length === documents.length
@@ -284,29 +309,31 @@ export default function App() {
 
         {/* Error Toast */}
         {errorBanner && (
-          <div className="mx-auto mt-3 flex w-full max-w-3xl items-center justify-between rounded-lg border-2 border-negative bg-canvas px-4 py-2.5 text-xs font-bold text-negative">
-            <span className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {errorBanner}
-            </span>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="ml-3 underline"
-            >
-              Dismiss
-            </button>
+          <div className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-0">
+            <div className="flex items-center justify-between rounded-lg border-2 border-negative bg-canvas px-4 py-2.5 text-xs font-bold text-negative">
+              <span className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {errorBanner}
+              </span>
+              <button
+                type="button"
+                onClick={() => setErrorBanner(null)}
+                className="ml-3 shrink-0 underline"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 
         {/* Messages or PayPal Sky-Blue Hero Band */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+        <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-8 sm:py-6">
           <div className="mx-auto max-w-3xl space-y-5">
             {messages.length === 0 ? (
-              <div className="space-y-5">
+              <div className="space-y-4 sm:space-y-5">
                 {/* Signature PayPal Sky Band */}
-                <section className="rounded-lg bg-sky p-8 text-ink sm:p-10">
-                  <div className="mb-4 inline-flex items-center gap-2">
+                <section className="rounded-lg bg-sky p-5 text-ink sm:p-10">
+                  <div className="mb-3 inline-flex items-center gap-2 sm:mb-4">
                     <span className="rounded-sm bg-badge-yellow px-2 py-1 text-[11px] font-bold uppercase text-navy">
                       New
                     </span>
@@ -314,13 +341,21 @@ export default function App() {
                       Grounded Citations + Source Inspector
                     </span>
                   </div>
-                  <h1 className="font-display text-4xl font-black leading-[1.05] tracking-normal text-ink sm:text-5xl">
+                  <h1 className="font-display text-3xl font-black leading-[1.08] tracking-normal text-ink sm:text-5xl">
                     Ask anything about your docs.
                   </h1>
-                  <p className="mt-4 max-w-xl text-base font-medium leading-relaxed text-ink">
-                    Upload PDFs, Word files, Markdown, or text notes on the left. Get streamed
+                  <p className="mt-3 max-w-xl text-sm font-medium leading-relaxed text-ink sm:mt-4 sm:text-base">
+                    Upload PDFs, Word files, Markdown, or text notes in the sidebar. Get streamed
                     answers with inline page citations and verifiable source passages.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSidebarOpen(true)}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-pill bg-primary px-4 py-2 text-xs font-bold text-on-primary md:hidden"
+                  >
+                    Upload Documents
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
                 </section>
 
                 {/* Sample Prompts as PayPal Solution Cards */}
@@ -356,9 +391,9 @@ export default function App() {
         </div>
 
         {/* Composer Band (Soft Cloud + Bordered Input + Black Capsule CTA) */}
-        <div className="border-t border-silver bg-canvas-soft px-4 py-4 sm:px-8">
+        <div className="border-t border-silver bg-canvas-soft px-3 py-3 sm:px-8 sm:py-4">
           <div className="mx-auto max-w-3xl">
-            <div className="flex items-end gap-2.5 rounded-lg border border-border-gray bg-canvas p-2 pl-4 focus-within:ring-2 focus-within:ring-primary">
+            <div className="flex items-end gap-2 rounded-lg border border-border-gray bg-canvas p-1.5 pl-3 focus-within:ring-2 focus-within:ring-primary sm:gap-2.5 sm:p-2 sm:pl-4">
               <textarea
                 rows={1}
                 value={input}
@@ -375,13 +410,13 @@ export default function App() {
                     : "Ask a question about your uploaded documents..."
                 }
                 disabled={isStreaming}
-                className="max-h-36 flex-1 resize-none bg-transparent py-2 text-sm font-medium text-ink placeholder:text-muted-gray focus:outline-none"
+                className="max-h-36 flex-1 resize-none bg-transparent py-2 text-base font-medium text-ink placeholder:text-muted-gray focus:outline-none sm:text-sm"
               />
               <button
                 type="button"
                 onClick={() => void handleSend()}
                 disabled={!input.trim() || isStreaming || documents.length === 0}
-                className="inline-flex h-10 items-center gap-1.5 rounded-pill bg-primary px-5 text-xs font-bold text-on-primary transition hover:opacity-85 disabled:bg-silver disabled:text-slate"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill bg-primary px-4 text-xs font-bold text-on-primary transition hover:opacity-85 disabled:bg-silver disabled:text-slate sm:px-5"
                 aria-label="Send message"
               >
                 <span>Ask</span>
@@ -397,13 +432,15 @@ export default function App() {
 
       {/* Right Source Inspector Drawer */}
       {drawerOpen && (
-        <SourceDrawer
-          citations={drawerCitations}
-          activeIndex={drawerActiveIndex}
-          metrics={drawerMetrics}
-          onSelect={setDrawerActiveIndex}
-          onClose={() => setDrawerOpen(false)}
-        />
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 md:static md:inset-auto md:z-auto md:bg-transparent">
+          <SourceDrawer
+            citations={drawerCitations}
+            activeIndex={drawerActiveIndex}
+            metrics={drawerMetrics}
+            onSelect={setDrawerActiveIndex}
+            onClose={() => setDrawerOpen(false)}
+          />
+        </div>
       )}
     </div>
   );

@@ -8,6 +8,7 @@ import {
   Square,
   Trash2,
   UploadCloud,
+  X,
 } from "lucide-react";
 import { ChatSession, DocumentItem } from "../types";
 
@@ -24,6 +25,7 @@ interface SidebarProps {
   onSelectSession: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
   isUploading: boolean;
+  onCloseMobile?: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -45,6 +47,7 @@ export function Sidebar({
   onSelectSession,
   onDeleteSession,
   isUploading,
+  onCloseMobile,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -79,15 +82,27 @@ export function Sidebar({
             <div className="text-[11px] font-medium text-slate">Grounded Doc Engine</div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onNewChat}
-          className="inline-flex h-8 items-center gap-1 rounded-pill bg-primary px-3 text-xs font-bold text-on-primary transition hover:opacity-85"
-          title="New conversation"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          New
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onNewChat}
+            className="inline-flex h-8 items-center gap-1 rounded-pill bg-primary px-3 text-xs font-bold text-on-primary transition hover:opacity-85"
+            title="New conversation"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New
+          </button>
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-silver bg-canvas text-ink md:hidden"
+              aria-label="Close sidebar"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Upload Card */}
@@ -199,7 +214,7 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={() => void onDeleteDoc(doc.id)}
-                    className="shrink-0 rounded p-1 text-muted-gray opacity-0 transition hover:bg-canvas-soft hover:text-negative group-hover:opacity-100"
+                    className="shrink-0 rounded p-1 text-muted-gray opacity-100 transition hover:bg-canvas-soft hover:text-negative md:opacity-0 md:group-hover:opacity-100"
                     title="Delete document"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -237,7 +252,7 @@ export function Sidebar({
                       e.stopPropagation();
                       onDeleteSession(s.id);
                     }}
-                    className="ml-1 rounded p-0.5 opacity-0 hover:text-negative group-hover:opacity-100"
+                    className="ml-1 rounded p-0.5 opacity-100 hover:text-negative md:opacity-0 md:group-hover:opacity-100"
                     title="Delete chat"
                   >
                     <Trash2 className="h-3 w-3" />
