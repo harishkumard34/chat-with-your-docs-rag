@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
@@ -35,6 +35,10 @@ class AdaptiveEmbeddingType(TypeDecorator):
         if value is None:
             return None
         return [float(x) for x in value]
+
+    class comparator_factory(TypeDecorator.Comparator):
+        def cosine_distance(self, other: object):
+            return self.op("<=>", return_type=Float)(other)
 
 
 def utcnow() -> datetime:

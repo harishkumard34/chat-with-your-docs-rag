@@ -138,3 +138,13 @@ def test_failed_stream_cleans_up_dangling_session(monkeypatch):
     assert res.status_code == 200
     assert "event: error" in res.text
     assert client.get("/api/sessions").json() == []
+
+
+def test_pgvector_cosine_distance_sql_compiles():
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+    from app.db.models import DocumentChunk
+
+    stmt = select(DocumentChunk.embedding.cosine_distance([1.0, 0.0, 0.0, 0.0]))
+    sql = str(stmt.compile(dialect=postgresql.dialect()))
+    assert "<=>" in sql
