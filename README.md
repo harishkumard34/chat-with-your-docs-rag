@@ -1,113 +1,93 @@
-# DocPulse — Chat With Your Docs
+# DocPulse – Chat With Your Docs
 
-DocPulse is a full-stack RAG assistant where you can upload documents (`.pdf`, `.docx`, `.txt`, `.md`), filter which files to search, and get streamed answers with clickable source citations.
+A full-stack RAG assistant where users upload documents (`.pdf`, `.docx`, `.txt`, `.md`) and get streamed, citation-backed answers.
 
-**Stack:** FastAPI · React + TypeScript + Tailwind CSS · PostgreSQL (`pgvector`) · Google Gemini API (`google-genai`)
+Tech Stack: React, TypeScript, Tailwind CSS, FastAPI, PostgreSQL, pgvector, Google Gemini API (`google-genai`).
 
----
+## Features
 
-## 1. Quick Setup
+- Upload PDF, DOCX, TXT, and Markdown files (20 MB limit, duplicate check).
+- Filter documents before searching.
+- Stream AI responses with clickable `[1]` citations and a Source Inspector drawer.
+- Keep recent chat context and refuse off-topic questions.
 
-### Docker Compose
-1. Copy `.env.example` to `.env` and add your `GEMINI_API_KEY`.
-2. Run:
-   ```bash
-   docker compose up --build
-   ```
-3. Open `http://localhost:3000`.
+## Setup
 
-### Local Development
-1. Copy `.env.example` to `.env`, set `GEMINI_API_KEY` and `DATABASE_URL` (PostgreSQL DB: `doc_chat_rag`).
-2. **Backend:**
-   ```powershell
-   cd backend
-   .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-   ```
-3. **Frontend:**
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
-4. Open `http://localhost:5173`.
+Copy `.env.example` to `.env` and add `GEMINI_API_KEY` and `DATABASE_URL` (`doc_chat_rag`).
 
-**Tests & Build:**
+```powershell
+# Backend
+cd backend; .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+# Frontend
+cd frontend; npm install; npm run dev
+```
+
+Open `http://localhost:5173`. Or run with Docker: `docker compose up --build` (`http://localhost:3000`).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[React UI] -->|Upload / SSE Chat| API[FastAPI]
+    API -->|Parse + 800c/150 Chunking| GEM[Gemini API]
+    API -->|1536d Vectors + Metadata| DB[(PostgreSQL + pgvector)]
+    API -->|Cosine Search + Top-5| DB
+    API -->|Grounded Prompt + History| GEM
+```
+
+## RAG & Key Decisions
+
+- Models: `gemini-3.5-flash-lite` for streaming chat (`2.5-flash` hit 404) and `gemini-embedding-001` (1536d) for embeddings.
+- Storage & SDK: `PostgreSQL + pgvector` as a single store, with direct `google-genai` SDK calls instead of a wrapper framework.
+- Chunking & Context: 800-char chunks (150 overlap) with page numbers; sends the last 6 chat turns and top 5 chunks.
+- Guardrails & Logs: Refuses queries below `0.35` similarity, ignores instructions in docs, blocks scanned PDFs, and logs request latencies.
+- Postgres Fallback: Native `pgvector` in Docker, JSON vector fallback on local Windows Postgres 18.
+- 503 Recovery: 3-attempt retries, SSE `reset` event, and failed-turn DB cleanup for transient Gemini drops.
+- UI (`DESIGN.md`): PayPal `DESIGN.md` layout with clickable `[1]` citations and a Source Inspector drawer.
+
+## Productionizing on Cloud (AWS / GCP / Cloudflare)
+
+- Move file uploads to S3/GCS/R2 and run parsing/embeddings in SQS or Cloud Tasks background workers.
+- Run managed PostgreSQL with `pgvector` (RDS/Cloud SQL) plus Redis for rate limiting and caching.
+- Add hybrid keyword + vector search, user authentication, and OpenTelemetry tracing.
+
+## Testing & Engineering Standards
+
+- Followed: `api/` -> `services/` -> `db/` layering, Pydantic config, 9 passing `pytest` tests, `tsc -b` + `vite build`, JSON logs, and Docker + Nginx SSE config.
+- Skipped: User auth, OCR for scanned PDFs, Alembic migrations (used `create_all`), and running Docker locally (Docker Desktop was not installed, so live tests ran on Windows Postgres 18, `.venv`, and Vite).
+
 ```powershell
 cd backend; .\.venv\Scripts\python.exe -m pytest -v
 cd ..\frontend; npm run build
 ```
 
----
+## How I Used AI Tools
 
-## 2. Architecture Overview
+- Used AI tools to scaffold FastAPI endpoints, React UI, and tests while I directed the architecture, DB schema, thresholds, and error handling.
+- Maintained quality by locking the UI with `DESIGN.md`, splitting services into small modules, and testing live (catching the `2.5-flash` 404, local `pgvector` fallback, and `503` mid-stream drop).
+- Do: Test real flows and failures live; review prompts, SQL, and retries.
+- Don't: Commit `.env` secrets, add unneeded frameworks, or ship untested code.
 
-```mermaid
-flowchart LR
-    U["React UI"] -->|"Upload / SSE Chat"| API["FastAPI Backend"]
-    API -->|"Page Parse + 800c/150 Chunking"| GEM["Gemini API"]
-    API -->|"1536d Vectors + Metadata"| DB["PostgreSQL + pgvector"]
-    API -->|"Cosine Search (>= 0.35) + Top-5"| DB
-    API -->|"Grounded Prompt + History"| GEM
-```
+## Future Improvements
 
----
+- Async upload queue with progress updates.
+- OCR for scanned PDFs and hybrid keyword + vector search.
+- User authentication and automated RAG evaluation checks.
 
-## 3. RAG / LLM Decisions
-- **Models:** Considered `gemini-2.5-flash` and `gemini-3.5-flash-lite`; chose `gemini-3.5-flash-lite` for streaming chat (`2.5-flash` gave a 404 for new keys) and `gemini-embedding-001` (`1536` dims) for embeddings.
-- **Storage & SDK:** Chose `PostgreSQL + pgvector` over a separate vector DB so files, chat history, and vectors stay in one place, and used the `google-genai` SDK directly instead of a wrapper framework for full control over prompts and streaming.
-- **Chunking & Prompting:** Split text into `800`-char chunks (`150` overlap) at natural breaks with page numbers. Each query sends the last `6` chat turns and top `5` chunks; the system prompt restricts answers to context with `[1]` citations and ignores instructions inside uploaded text.
-- **Safety & Logs:** Enforces a `20 MB` cap, duplicate blocking, and scanned-PDF checks; refuses off-topic queries (`score < 0.35`) without calling the LLM; logs request timings.
+## Screenshots
 
----
+### Upload Workspace
+![Upload Workspace](screenshots/01-hero-empty-state.png)
 
-## 4. Key Technical Decisions
-1. **Docker + Local Postgres Support:** Added a fallback so the app uses native `pgvector` in Docker and JSON vector storage on local Windows Postgres 18 without changing setup.
-2. **503 Mid-Stream Recovery:** Added 3-attempt retries with an SSE `reset` event and failed-turn DB cleanup after hitting transient Gemini `503` drops during live testing.
-3. **Verifiable UI (`DESIGN.md`):** Followed the PayPal `DESIGN.md` style and added clickable `[1]` badges opening a Source Inspector drawer for every answer.
+### Answers with Citations
+![Citations](screenshots/02-q1-summary-citations.png)
 
----
+### Source Inspector
+![Source Inspector](screenshots/03-q2-source-inspector.png)
 
-## 5. Productionizing on a Hyperscaler (AWS / GCP / Cloudflare)
-To scale this for production, I would move uploaded files to **S3 / GCS / R2** and run parsing and embedding in background workers (**SQS / Cloud Tasks**) so large PDFs don't block API requests. I would use managed PostgreSQL with `pgvector` (**RDS / Cloud SQL**), add **Redis** for rate-limiting and caching, pair keyword search (`tsvector`) with vector search, and add user login plus tracing.
-
----
-
-## 6. Engineering Standards Followed & Skipped
-- **Followed:** Clean folder separation (`api/`, `services/`, `db/`), typed config, `9` passing `pytest` tests, TypeScript checks (`tsc -b`), structured logs, and Docker + Nginx setup (`proxy_buffering off` for streaming).
-- **Skipped:** User login, OCR for scanned PDFs, database migrations (`alembic`), and running Docker locally (Docker Desktop wasn't installed on my Windows machine, so I tested live with local PostgreSQL 18, `.venv`, and Vite).
-
----
-
-## 7. How I Used AI Tools
-I used AI coding tools to speed up writing FastAPI routes, React components, and test cases, while I decided the overall flow, database tables, similarity threshold, and error handling.
-
-To keep the code reliable, I locked the UI style upfront with `DESIGN.md`, kept backend logic in small separate files, and tested everything live—which helped me catch and fix the `gemini-2.5-flash` 404, local Postgres fallback, and mid-stream `503` retry edge cases.
-
-- **Do's:** Test real user flows and failure cases live; review prompts, database queries, and retry logic carefully.
-- **Don'ts:** Don't commit `.env` secrets, don't add heavy tools you can't debug, and don't ship without running tests.
-
----
-
-## 8. With More Time
-- Add a background upload queue with live progress updates for large PDFs.
-- Combine keyword search with vector search and add OCR for scanned PDFs.
-- Add a small evaluation script to check answer accuracy across sample documents.
-
----
-
-## 9. Screenshots
-
-### Empty State & Upload Workspace
-![Hero Empty State](screenshots/01-hero-empty-state.png)
-
-### Grounded Q&A with Inline Citations
-![Summary with Citations](screenshots/02-q1-summary-citations.png)
-
-### Source Inspector Drawer
-![Source Inspector Drawer](screenshots/03-q2-source-inspector.png)
-
-### Technical Experience Verification
+### Experience Verification
 ![Experience Verification](screenshots/04-q3-experience-verification.png)
 
-### Low-Similarity Guardrail Refusal
+### Guardrail Refusal
 ![Guardrail Refusal](screenshots/05-q4-guardrail-refusal.png)
