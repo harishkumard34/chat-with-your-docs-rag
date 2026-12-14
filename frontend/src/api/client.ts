@@ -1,5 +1,11 @@
 import { ChatMessage, ChatMetrics, ChatSession, Citation, DocumentItem, HealthStatus } from "../types";
 
+const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
+function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -15,19 +21,19 @@ async function handleJson<T>(res: Response): Promise<T> {
 }
 
 export async function fetchHealth(): Promise<HealthStatus> {
-  const res = await fetch("/api/health");
+  const res = await fetch(apiUrl("/api/health"));
   return handleJson<HealthStatus>(res);
 }
 
 export async function fetchDocuments(): Promise<DocumentItem[]> {
-  const res = await fetch("/api/documents");
+  const res = await fetch(apiUrl("/api/documents"));
   return handleJson<DocumentItem[]>(res);
 }
 
 export async function uploadDocument(file: File): Promise<DocumentItem> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch("/api/documents/upload", {
+  const res = await fetch(apiUrl("/api/documents/upload"), {
     method: "POST",
     body: form,
   });
@@ -35,7 +41,7 @@ export async function uploadDocument(file: File): Promise<DocumentItem> {
 }
 
 export async function deleteDocument(docId: string): Promise<void> {
-  const res = await fetch(`/api/documents/${docId}`, { method: "DELETE" });
+  const res = await fetch(apiUrl(`/api/documents/${docId}`), { method: "DELETE" });
   if (!res.ok) {
     let detail = "Failed to delete document";
     try {
@@ -49,17 +55,17 @@ export async function deleteDocument(docId: string): Promise<void> {
 }
 
 export async function fetchSessions(): Promise<ChatSession[]> {
-  const res = await fetch("/api/sessions");
+  const res = await fetch(apiUrl("/api/sessions"));
   return handleJson<ChatSession[]>(res);
 }
 
 export async function fetchSessionMessages(sessionId: string): Promise<ChatMessage[]> {
-  const res = await fetch(`/api/sessions/${sessionId}/messages`);
+  const res = await fetch(apiUrl(`/api/sessions/${sessionId}/messages`));
   return handleJson<ChatMessage[]>(res);
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
-  const res = await fetch(`/api/sessions/${sessionId}`, { method: "DELETE" });
+  const res = await fetch(apiUrl(`/api/sessions/${sessionId}`), { method: "DELETE" });
   if (!res.ok) throw new Error("Failed to delete session");
 }
 
@@ -75,7 +81,7 @@ export async function streamChatQuery(
   params: { query: string; session_id?: string | null; document_ids?: string[] | null },
   handlers: StreamHandlers
 ): Promise<void> {
-  const res = await fetch("/api/chat/stream", {
+  const res = await fetch(apiUrl("/api/chat/stream"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
