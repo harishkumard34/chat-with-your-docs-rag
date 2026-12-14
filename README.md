@@ -58,7 +58,7 @@ flowchart LR
 - Guardrails & Logs: Refuses queries below `0.35` similarity, ignores instructions in docs, blocks scanned PDFs, and logs request latencies.
 - Postgres Fallback: Native `pgvector` in Docker, JSON vector fallback on local Windows Postgres 18.
 - 503 Recovery: 3-attempt retries, SSE `reset` event, and failed-turn DB cleanup for transient Gemini drops.
-- UI (`DESIGN.md`): PayPal `DESIGN.md` layout with clickable `[1]` citations and a Source Inspector drawer.
+- UI: High-contrast layout with clickable `[1]` citations and a Source Inspector drawer.
 
 ## Productionizing on Cloud (AWS / GCP / Cloudflare)
 
@@ -79,7 +79,7 @@ cd ..\frontend; npm run build
 ## How I Used AI Tools
 
 - Used AI tools to scaffold FastAPI endpoints, React UI, and tests while I directed the architecture, DB schema, thresholds, and error handling.
-- Maintained quality by locking the UI with `DESIGN.md`, splitting services into small modules, and testing live (catching the `2.5-flash` 404, local `pgvector` fallback, and `503` mid-stream drop).
+- Maintained quality with consistent UI styling, small modular backend services, and live testing (catching the `2.5-flash` 404, local `pgvector` fallback, and `503` mid-stream drop).
 - Do: Test real flows and failures live; review prompts, SQL, and retries.
 - Don't: Commit `.env` secrets, add unneeded frameworks, or ship untested code.
 
