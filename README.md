@@ -13,17 +13,31 @@ Tech Stack: React, TypeScript, Tailwind CSS, FastAPI, PostgreSQL, pgvector, Goog
 
 ## Setup
 
-Copy `.env.example` to `.env` and add `GEMINI_API_KEY` and `DATABASE_URL` (`doc_chat_rag`).
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and `DATABASE_URL` (`doc_chat_rag`).
 
+**Backend:**
 ```powershell
-# Backend
-cd backend; .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-
-# Frontend
-cd frontend; npm install; npm run dev
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Open `http://localhost:5173`. Or run with Docker: `docker compose up --build` (`http://localhost:3000`).
+**Frontend:**
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`.
+
+**Docker:**
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:3000`.
 
 ## Architecture
 
